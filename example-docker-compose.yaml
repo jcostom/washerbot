@@ -1,6 +1,4 @@
 ---
-version: '3'
-
 services:
   washermon:
     image: ghcr.io/jcostom/washerbot:latest
@@ -9,6 +7,9 @@ services:
     environment:
       - TZ=America/New_York
       - PLUG_IP=ip.addr.of.plug-here
+      # Only for plugs on newer (authenticated) firmware:
+      # - KASA_USERNAME=your-tplink-login
+      # - KASA_PASSWORD=your-tplink-password
       - USE_TELEGRAM=1
       - TELEGRAM_CHATID='Your Telegram Chat ID'
       - TELEGRAM_TOKEN='Your Telegram Bot Token'

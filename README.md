@@ -10,6 +10,27 @@ As a bonus compared vs plugmon, this doesn't need Internet access, as the python
 
 As of v1.0 of the container, multiple notification types are supported. Yes, you can do multiple notification types simultaneously too!
 
+## Plugs and firmware (1.1.0)
+
+As of 1.1.0, washerbot uses current python-kasa (0.13). It still talks to the plug directly on your LAN; nothing goes through TP-Link's cloud.
+
+- Plugs on older firmware (the original, unauthenticated local protocol) work with no extra settings, same as before.
+- Plugs on newer firmware, and Tapo plugs with energy monitoring, use TP-Link's newer authenticated local protocol. For those, also pass KASA_USERNAME and KASA_PASSWORD (your TP-Link / Kasa app login).
+
+washerbot first sends a UDP discovery probe to PLUG_IP to work out which protocol the plug speaks. If your network blocks that, it falls back to connecting directly with the original protocol (startup takes about 5 seconds longer).
+
+## Other settings
+
+- ONPOWER / OFFPOWER (watts, defaults 3.0 / 1.2): the washer counts as running above ONPOWER and finished when it drops below OFFPOWER.
+- INTERVAL (seconds, default 300): how often to read the plug.
+- DEBUG=1 for more detail in the logs.
+
+If the plug is unreachable, washerbot logs a warning and tries again on the next read instead of exiting. A notification service that fails doesn't stop the others.
+
+## Health check
+
+The image has a Docker HEALTHCHECK: the container shows as `unhealthy` if it hasn't read the plug successfully for 2 x INTERVAL plus 5 minutes.
+
 ## Setting up Pushover
 
 1. Sign up for an account at the [Pushover](https://pushover.net/) website and install the app on your device(s). Make note of your User Key in the app. It's easy to find it in the settings.

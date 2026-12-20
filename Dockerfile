@@ -1,21 +1,13 @@
-FROM python:3.15.2-slim-bookworm AS builder
+FROM python:3.15.3-slim-trixie
 
-ARG TZ=America/New_York
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
 
-RUN apt update && DEBIAN_FRONTEND=noninteractive apt -yq install gcc make
-RUN \
-    pip install requests python-kasa==0.6.2.1 python-telegram-bot \
-    && pip cache purge
+COPY --chmod=755 ./washerbot.py /app/washerbot.py
 
-FROM python:3.15.2-slim-bookworm
-
-ARG TZ=America/New_York
-ARG PYVER=3.15
-
-COPY --from=builder /usr/local/lib/python$PYVER/site-packages/ /usr/local/lib/python$PYVER/site-packages/
-
-RUN mkdir /app
-COPY ./washerbot.py /app
-RUN chmod 755 /app/washerbot.py
+# Healthy while the plug keeps being read successfully
+# (allowed age: 2 x INTERVAL + 5 minutes).
+HEALTHCHECK --interval=60s --timeout=10s --start-period=60s --retries=3 \
+    CMD [ "python3", "/app/washerbot.py", "--healthcheck" ]
 
 ENTRYPOINT [ "python3", "-u", "/app/washerbot.py" ]
