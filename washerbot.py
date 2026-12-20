@@ -9,7 +9,6 @@ import sys
 import time
 
 import requests
-import telegram
 from kasa import (AuthenticationError, Credentials, Device, DeviceConfig,
                   Discover, KasaException, Module)
 
@@ -86,11 +85,6 @@ def load_settings() -> dict:
         missing = [n for n in required if s[flag] and not s[n.lower()]]
         if missing:
             raise ValueError(f'{flag.upper()} is on but {", ".join(missing)} is not set')
-    if s['use_telegram']:
-        try:
-            s['telegram_chatid'] = int(s['telegram_chatid'])
-        except ValueError:
-            raise ValueError('TELEGRAM_CHATID must be a number')
     if not any(s[flag] for flag in needs):
         logger.warning('No notification service is turned on; '
                        'washerbot will only log.')
@@ -106,9 +100,20 @@ def post(url: str, **kwargs) -> None:
     r.raise_for_status()
 
 
-async def send_telegram(msg: str, chat_id: int, token: str) -> None:
-    async with telegram.Bot(token=token) as bot:
-        await bot.send_message(chat_id=chat_id, text=msg)
+async def send_telegram(msg: str, chat_id: str, token: str) -> None:
+    # Plain Bot API call. The token is part of the URL, so errors from this
+    # are passed through redact() before they are logged.
+    await asyncio.to_thread(post, f'https://api.telegram.org/bot{token}/sendMessage',
+                            data={'chat_id': chat_id, 'text': msg})
+
+
+def redact(text: str, s: dict) -> str:
+    """Remove secrets from text that is about to be logged."""
+    for key in ('telegram_token', 'pushover_app_token', 'pushover_user_key',
+                'pushbullet_apikey', 'alexa_accesscode'):
+        if s[key]:
+            text = text.replace(s[key], '***')
+    return text
 
 
 async def send_pushover(msg: str, token: str, user: str) -> None:
@@ -144,9 +149,8 @@ async def send_notifications(msg: str, s: dict) -> None:
     results = await asyncio.gather(*(c for _, c in senders), return_exceptions=True)
     for (name, _), result in zip(senders, results):
         if isinstance(result, BaseException):
-            # str(e) of a requests error can include the URL; none of ours
-            # carry secrets in the URL, and Telegram's errors omit the token.
-            logger.warning(f'{name} notification failed: {result}')
+            # A requests error includes the URL, and Telegram's has the token.
+            logger.warning(f'{name} notification failed: {redact(str(result), s)}')
         else:
             logger.info(f'{name} notification sent.')
 
@@ -317,10 +321,9 @@ def main() -> int:
     logging.basicConfig(level=logging.DEBUG if debug else logging.INFO,
                         format='[%(levelname)s] %(asctime)s %(message)s',
                         datefmt='[%d %b %Y %H:%M:%S %Z]')
-    # These log request URLs (Telegram's includes the bot token) or protocol
-    # chatter at DEBUG; keep them quiet so DEBUG=1 stays readable and safe.
-    for name in ('urllib3', 'charset_normalizer', 'httpx', 'httpcore',
-                 'telegram', 'kasa', 'asyncio'):
+    # urllib3 logs request URLs at DEBUG, and Telegram's has the bot token;
+    # kasa and asyncio are chatty. Keep them quiet so DEBUG=1 stays safe.
+    for name in ('urllib3', 'charset_normalizer', 'kasa', 'asyncio'):
         logging.getLogger(name).setLevel(logging.WARNING)
 
     logger.info(f'Startup {USER_AGENT}.')
